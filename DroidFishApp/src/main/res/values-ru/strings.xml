@@ -47,6 +47,7 @@
     <string name="move_var_up">Переместить изменение вверх</string>
     <string name="move_var_down">Переместить изменение вниз</string>
     <string name="add_null_move">Добавить нулевой ход</string>
+    <string name="match_menu">Матч движков</string>
     <string name="tools_menu">Инструменты</string>
     <string name="load_save_menu">Загрузить/Сохранить партию</string>
     <string name="goto_move">Сделать ход</string>

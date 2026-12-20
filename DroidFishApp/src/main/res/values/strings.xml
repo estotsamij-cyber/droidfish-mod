@@ -47,6 +47,7 @@ If you are running on battery power, it is recommended that you change settings 
     <string name="move_var_up">Move Variation Up</string>
     <string name="move_var_down">Move Variation Down</string>
     <string name="add_null_move">Add Null Move</string>
+    <string name="match_menu">Engine match</string>
     <string name="tools_menu">Tools</string>
     <string name="load_save_menu">Load/Save Game</string>
     <string name="goto_move">Goto move</string>

@@ -10,3 +10,12 @@ Fork of DroidFish (GPL) with small changes:
 
 Build: Actions -> "Build APK" -> Run workflow, then download the artifact `DroidFish-mod-apk`.
 Upstream: https://github.com/peterosterlund2/droidfish
+
+## 4. Engine match (new screen)
+
+Menu: **Tools -> Engine match** (`org.petero.droidfish.match`).
+Two UCI engines play a series of games with colours swapped each game, a chosen
+time control (minutes + increment), optional short opening lines, per-engine
+Threads/Hash, score + Elo estimate, PGN saved to `DroidFish/pgn/match_*.pgn`.
+Engines are started by `MatchEngine` (own process per slot, so two copies of the same
+engine can play each other). Engine options saved in DroidFish (`.ini`) are applied.

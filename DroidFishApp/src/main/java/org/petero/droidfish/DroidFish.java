@@ -2295,6 +2295,7 @@ public class DroidFish extends Activity
         final int SHARE_IMAG       = 4;
         final int GET_FEN          = 5;
         final int REPEAT_LAST_MOVE = 6;
+        final int ENGINE_MATCH     = 7;
 
         setAutoMode(AutoMode.OFF);
         List<String> lst = new ArrayList<>();
@@ -2312,6 +2313,7 @@ public class DroidFish extends Activity
         if (moveAnnounceType.startsWith("speech_")) {
             lst.add(getString(R.string.repeat_last_move)); actions.add(REPEAT_LAST_MOVE);
         }
+        lst.add(getString(R.string.match_menu)); actions.add(ENGINE_MATCH);
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle(R.string.tools_menu);
         builder.setItems(lst.toArray(new String[0]), (dialog, item) -> {
@@ -2337,6 +2339,9 @@ public class DroidFish extends Activity
             case REPEAT_LAST_MOVE:
                 speech.flushQueue();
                 ctrl.repeatLastMove();
+                break;
+            case ENGINE_MATCH:
+                startActivity(new Intent(this, org.petero.droidfish.match.MatchActivity.class));
                 break;
             }
         });

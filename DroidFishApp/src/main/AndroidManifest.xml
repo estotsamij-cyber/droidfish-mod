@@ -93,6 +93,11 @@
                 <data android:mimeType="application/x-chess-fen" />
             </intent-filter>
             </activity>
+        <activity android:name=".match.MatchActivity"
+                  android:label="@string/match_menu"
+                  android:screenOrientation="portrait"
+                  android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
+        </activity>
         <activity android:name=".activities.Preferences"
                   android:label="@string/preferences"
                   android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize">
