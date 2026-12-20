@@ -18,8 +18,12 @@ jobs:
 
       - name: Install Android SDK parts
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-28" "build-tools;30.0.3" "ndk;21.4.7075529"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          ls "$SDK/cmdline-tools" || true
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-28" "build-tools;30.0.3" "ndk;21.4.7075529"
 
       - name: Build debug APK
         run: |
