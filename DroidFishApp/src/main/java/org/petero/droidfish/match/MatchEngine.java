@@ -17,6 +17,9 @@ import java.util.concurrent.TimeUnit;
 
 import org.petero.droidfish.engine.EngineUtil;
 
+import com.kalab.chess.enginesupport.ChessEngine;
+import com.kalab.chess.enginesupport.ChessEngineResolver;
+
 import android.content.Context;
 import android.os.Environment;
 
@@ -90,6 +93,8 @@ public final class MatchEngine {
             File exe = new File(matchDir(), "engine_" + slot + ".exe");
             if (INTERNAL.equals(id))
                 prepareInternal(exe);
+            else if (EngineUtil.isOpenExchangeEngine(id))
+                exe = prepareOex(new File(id).getName());
             else
                 copyExternal(new File(id), exe);
             if (!EngineUtil.chmod(exe.getAbsolutePath()))
@@ -145,6 +150,24 @@ public final class MatchEngine {
         } finally {
             is.close();
         }
+    }
+
+    /** Copy an Open Exchange engine (an engine provided by another app) to a private directory. */
+    private File prepareOex(String openExchangeFileName) throws IOException {
+        File dir = new File(matchDir(), "oex_" + slot);
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null)
+            for (File f : old)
+                f.delete();
+        ChessEngineResolver resolver = new ChessEngineResolver(ctx);
+        for (ChessEngine e : resolver.resolveEngines()) {
+            if (e.getName() == null || e.getFileName() == null || e.getPackageName() == null)
+                continue;
+            if (EngineUtil.openExchangeFileName(e).equals(openExchangeFileName))
+                return e.copyToFiles(ctx.getContentResolver(), dir);
+        }
+        throw new IOException("Движок из другого приложения не найден: " + openExchangeFileName);
     }
 
     private void copyExternal(File from, File to) throws IOException {

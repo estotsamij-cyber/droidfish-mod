@@ -11,7 +11,10 @@ import java.util.Set;
 
 import org.petero.droidfish.ChessBoardPlay;
 import org.petero.droidfish.R;
-import org.petero.droidfish.gamelogic.Move;
+import org.petero.droidfish.engine.EngineUtil;
+
+import com.kalab.chess.enginesupport.ChessEngine;
+import com.kalab.chess.enginesupport.ChessEngineResolver;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -263,7 +266,11 @@ public class MatchActivity extends Activity {
             return "выбрать…";
         if (MatchEngine.INTERNAL.equals(id))
             return "Stockfish (встроенный)";
-        return new File(id).getName();
+        return shortName(id) + (isOex(id) ? " (из приложения)" : "");
+    }
+
+    private static boolean isOex(String id) {
+        return EngineUtil.isOpenExchangeEngine(id);
     }
 
     private void showSettingsPanel() {
@@ -296,6 +303,23 @@ public class MatchActivity extends Activity {
         if (sub.isEmpty()) {
             labels.add("Stockfish (встроенный)");
             ids.add(MatchEngine.INTERNAL);
+            try {
+                List<ChessEngine> oex = new ChessEngineResolver(this).resolveEngines();
+                List<String[]> found = new ArrayList<>();
+                for (ChessEngine e : oex) {
+                    if (e.getName() != null && e.getFileName() != null && e.getPackageName() != null) {
+                        String path = new File(new File(base, EngineUtil.openExchangeDir),
+                                EngineUtil.openExchangeFileName(e)).getAbsolutePath();
+                        found.add(new String[]{e.getName() + " (из приложения)", path});
+                    }
+                }
+                Collections.sort(found, (x, y) -> x[0].compareTo(y[0]));
+                for (String[] f : found) {
+                    labels.add(f[0]);
+                    ids.add(f[1]);
+                }
+            } catch (RuntimeException ignore) {
+            }
         } else {
             labels.add("⬆ .. (" + sub + ")");
             ids.add("\u0000up");
@@ -308,7 +332,7 @@ public class MatchActivity extends Activity {
                 if (n.startsWith("."))
                     continue;
                 if (f.isDirectory()) {
-                    if (sub.isEmpty() && n.equals("logs"))
+                    if (sub.isEmpty() && (n.equals("logs") || n.equals("oex")))
                         continue;
                     dirs.add(f);
                 } else {
@@ -374,7 +398,13 @@ public class MatchActivity extends Activity {
     private static String shortName(String id) {
         if (MatchEngine.INTERNAL.equals(id))
             return "Stockfish";
-        return new File(id).getName();
+        String n = new File(id).getName();
+        if (isOex(id)) {
+            int dash = n.lastIndexOf('-');
+            if (dash >= 0 && dash + 1 < n.length())
+                n = n.substring(dash + 1);
+        }
+        return n;
     }
 
     private static String tag(int threads, int hash) {
