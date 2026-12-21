@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
+import org.petero.droidfish.book.MatchBook;
 import org.petero.droidfish.gamelogic.ChessParseError;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
@@ -35,6 +36,9 @@ public final class MatchRunner implements Runnable {
         public int hashA = 0, hashB = 0;            // 0 = default (128 MB)
         public int overheadMs = 100;
         public boolean openings = true;
+        public String bookFile = "";            // .ctg / .bin / .abk, empty = none
+        public boolean bookA = false, bookB = false;
+        public int bookMaxMoves = 12;           // book is used for at most this many moves per side
     }
 
     /** Immutable copy of the state, for the GUI. */
@@ -85,6 +89,7 @@ public final class MatchRunner implements Runnable {
     private long version = 0;
 
     private File pgnFile = null;
+    private MatchBook book = null;
 
     public MatchRunner(Context ctx, Config cfg) {
         this.ctx = ctx.getApplicationContext();
@@ -165,13 +170,23 @@ public final class MatchRunner implements Runnable {
             engA = startEngine("a", cfg.engineA, cfg.threadsA, cfg.hashA);
             engB = startEngine("b", cfg.engineB, cfg.threadsB, cfg.hashB);
 
-            List<String[]> book = new ArrayList<>();
+            if (!cfg.bookFile.isEmpty() && (cfg.bookA || cfg.bookB)) {
+                book = MatchBook.open(cfg.bookFile);
+                if (book == null)
+                    addLog("Не удалось открыть книгу, играем без неё: " + cfg.bookFile);
+                else
+                    addLog("Книга: " + new File(cfg.bookFile).getName()
+                           + (cfg.bookA ? "  [A]" : "") + (cfg.bookB ? "  [B]" : "")
+                           + "  до хода " + cfg.bookMaxMoves);
+            }
+
+            List<String[]> lines = new ArrayList<>();
             for (String line : Openings.LINES)
-                book.add(line.split(" "));
-            Collections.shuffle(book, new Random(System.nanoTime()));
+                lines.add(line.split(" "));
+            Collections.shuffle(lines, new Random(System.nanoTime()));
 
             for (int g = 0; g < cfg.games && !stopRequested; g++) {
-                String[] opening = cfg.openings ? book.get((g / 2) % book.size()) : new String[0];
+                String[] opening = cfg.openings ? lines.get((g / 2) % lines.size()) : new String[0];
                 playGame(g, opening);
             }
         } catch (Throwable t) {
@@ -261,6 +276,8 @@ public final class MatchRunner implements Runnable {
         } catch (ChessParseError e) {
             throw new IOException("FEN");
         }
+        final Position startPos = new Position(pos);
+        List<Move> moveObjs = new ArrayList<>();
         List<String> uci = new ArrayList<>();
         List<String> san = new ArrayList<>();
         List<String> comments = new ArrayList<>();
@@ -291,6 +308,7 @@ public final class MatchRunner implements Runnable {
             san.add(sanOf(pos, m, legal));
             comments.add("book");
             uci.add(u);
+            moveObjs.add(m);
             pos.makeMove(m, new UndoInfo());
             hashes.add(pos.zobristHash());
             publishPos(pos, m, null, 0, 0);
@@ -359,11 +377,25 @@ public final class MatchRunner implements Runnable {
                 version++;
             }
 
-            active = mover;
-            long t0 = System.nanoTime();
-            String best = mover.search(posCmd.toString(), goCmd, myClock + 5000);
-            long elapsed = (System.nanoTime() - t0) / 1000000L;
-            active = null;
+            String best = null;
+            long elapsed = 0;
+            boolean fromBook = false;
+            boolean moverIsA = (whiteToMove == aWhite);
+            if (book != null && (moverIsA ? cfg.bookA : cfg.bookB)
+                    && uci.size() < cfg.bookMaxMoves * 2) {
+                Move bm = book.pick(startPos, moveObjs, pos);
+                if (bm != null) {
+                    best = TextIO.moveToUCIString(bm);
+                    fromBook = true;
+                }
+            }
+            if (!fromBook) {
+                active = mover;
+                long t0 = System.nanoTime();
+                best = mover.search(posCmd.toString(), goCmd, myClock + 5000);
+                elapsed = (System.nanoTime() - t0) / 1000000L;
+                active = null;
+            }
 
             if (stopRequested)
                 return; // game abandoned, not counted
@@ -405,10 +437,15 @@ public final class MatchRunner implements Runnable {
             else
                 bClock = newClock;
 
-            String sc = mover.lastScore.isEmpty() ? "?" : mover.lastScore;
-            comments.add(String.format(Locale.US, "%s/%d %.2fs", sc, mover.lastDepth, elapsed / 1000.0));
+            if (fromBook) {
+                comments.add("book");
+            } else {
+                String sc = mover.lastScore.isEmpty() ? "?" : mover.lastScore;
+                comments.add(String.format(Locale.US, "%s/%d %.2fs", sc, mover.lastDepth, elapsed / 1000.0));
+            }
             san.add(sanOf(pos, m, legal));
             uci.add(best);
+            moveObjs.add(m);
             pos.makeMove(m, new UndoInfo());
             hashes.add(pos.zobristHash());
             publishPos(pos, m, moverIsWhite ? "w" : "b", wClock, bClock);

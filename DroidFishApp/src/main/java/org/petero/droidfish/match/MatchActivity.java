@@ -56,7 +56,10 @@ public class MatchActivity extends Activity {
     private Button btnA, btnB, btnStart, btnStop;
     private EditText etThreadsA, etHashA, etThreadsB, etHashB;
     private EditText etMin, etInc, etGames, etOverhead;
-    private CheckBox cbOpenings;
+    private CheckBox cbOpenings, cbBookA, cbBookB;
+    private Button btnBook;
+    private EditText etBookMoves;
+    private String bookFile = "";
 
     private ChessBoardPlay board;
     private TextView tvTop, tvBottom, tvStatus, tvInfo, tvMoves, tvLog;
@@ -72,6 +75,7 @@ public class MatchActivity extends Activity {
         prefs = getSharedPreferences("match", MODE_PRIVATE);
         engA = prefs.getString("engA", "");
         engB = prefs.getString("engB", "");
+        bookFile = prefs.getString("book", "");
         buildUi();
         if (runner != null)
             showRunPanel();
@@ -193,6 +197,26 @@ public class MatchActivity extends Activity {
         addCell(rg, labeled("запас на ход, мс", etOverhead));
         settingsPanel.addView(rg);
 
+        settingsPanel.addView(text("Дебютная книга", 14, FG, true));
+        btnBook = new Button(this);
+        btnBook.setAllCaps(false);
+        btnBook.setOnClickListener(v -> showBookPicker());
+        settingsPanel.addView(btnBook);
+        LinearLayout rk = row();
+        cbBookA = new CheckBox(this);
+        cbBookA.setText("A играет по книге");
+        cbBookA.setTextColor(FG);
+        cbBookA.setChecked(prefs.getBoolean("bookA", false));
+        cbBookB = new CheckBox(this);
+        cbBookB.setText("B играет по книге");
+        cbBookB.setTextColor(FG);
+        cbBookB.setChecked(prefs.getBoolean("bookB", false));
+        addCell(rk, cbBookA);
+        addCell(rk, cbBookB);
+        settingsPanel.addView(rk);
+        etBookMoves = field("12", prefs.getString("bookN", "12"), false);
+        settingsPanel.addView(labeled("книга действует до хода №", etBookMoves));
+
         cbOpenings = new CheckBox(this);
         cbOpenings.setText("Разные дебюты (каждый дебют играется дважды, цвета меняются)");
         cbOpenings.setTextColor(FG);
@@ -259,6 +283,33 @@ public class MatchActivity extends Activity {
     private void refreshEngineButtons() {
         btnA.setText("Движок A: " + displayName(engA));
         btnB.setText("Движок B: " + displayName(engB));
+        btnBook.setText("Книга: " + (bookFile.isEmpty() ? "не выбрана" : new File(bookFile).getName()));
+    }
+
+    private void showBookPicker() {
+        File dir = new File(Environment.getExternalStorageDirectory(), "DroidFish/book");
+        File[] list = dir.listFiles();
+        final List<File> files = new ArrayList<>();
+        if (list != null) {
+            for (File f : list) {
+                String n = f.getName().toLowerCase(Locale.US);
+                if (f.isFile() && (n.endsWith(".ctg") || n.endsWith(".bin") || n.endsWith(".abk")))
+                    files.add(f);
+            }
+        }
+        Collections.sort(files);
+        List<String> labels = new ArrayList<>();
+        labels.add("Без книги");
+        for (File f : files)
+            labels.add(f.getName());
+        AlertDialog.Builder b = new AlertDialog.Builder(this);
+        b.setTitle("Дебютная книга (папка DroidFish/book)");
+        b.setItems(labels.toArray(new String[0]), (d, which) -> {
+            bookFile = which == 0 ? "" : files.get(which - 1).getAbsolutePath();
+            refreshEngineButtons();
+        });
+        b.setNegativeButton("Отмена", null);
+        b.show();
     }
 
     private static String displayName(String id) {
@@ -438,6 +489,10 @@ public class MatchActivity extends Activity {
         c.games = Math.max(1, parseInt(etGames, 10));
         c.overheadMs = Math.max(0, parseInt(etOverhead, 100));
         c.openings = cbOpenings.isChecked();
+        c.bookFile = bookFile;
+        c.bookA = cbBookA.isChecked();
+        c.bookB = cbBookB.isChecked();
+        c.bookMaxMoves = Math.max(1, parseInt(etBookMoves, 12));
         String na = shortName(engA) + tag(c.threadsA, c.hashA);
         String nb = shortName(engB) + tag(c.threadsB, c.hashB);
         if (na.equals(nb)) {
@@ -458,6 +513,10 @@ public class MatchActivity extends Activity {
                 .putString("games", etGames.getText().toString())
                 .putString("ovh", etOverhead.getText().toString())
                 .putBoolean("open", c.openings)
+                .putString("book", bookFile)
+                .putBoolean("bookA", c.bookA)
+                .putBoolean("bookB", c.bookB)
+                .putString("bookN", etBookMoves.getText().toString())
                 .apply();
 
         runner = new MatchRunner(this, c);
