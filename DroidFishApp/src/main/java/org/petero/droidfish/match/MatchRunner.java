@@ -11,8 +11,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
+import org.petero.droidfish.book.EcoDb;
 import org.petero.droidfish.book.MatchBook;
 import org.petero.droidfish.gamelogic.ChessParseError;
+import org.petero.droidfish.gamelogic.GameTree;
 import org.petero.droidfish.gamelogic.Move;
 import org.petero.droidfish.gamelogic.MoveGen;
 import org.petero.droidfish.gamelogic.Piece;
@@ -55,6 +57,7 @@ public final class MatchRunner implements Runnable {
         public String status = "";
         public String log = "";
         public String infoWhite = "", infoBlack = "";
+        public String opening = "";
         public String moves = "";
         public boolean finished;
         public String pgnPath = "";
@@ -83,6 +86,7 @@ public final class MatchRunner implements Runnable {
     private String status = "Запуск...";
     private final StringBuilder log = new StringBuilder();
     private String movesText = "";
+    private String openingName = "";
     private String pgnPath = "";
     private boolean aIsWhiteNow = true;
     private String summary = "";
@@ -132,6 +136,7 @@ public final class MatchRunner implements Runnable {
         s.status = status;
         s.log = log.toString();
         s.moves = movesText;
+        s.opening = openingName;
         s.finished = finished;
         s.pgnPath = pgnPath;
         s.summary = summary;
@@ -155,9 +160,12 @@ public final class MatchRunner implements Runnable {
         long nps = e.lastNps;
         if (nps >= 1000000)
             speed = String.format(Locale.US, "%.1f MN/s", nps / 1e6);
-        else
+        else if (nps >= 1000)
             speed = String.format(Locale.US, "%.0f kN/s", nps / 1e3);
-        return String.format(Locale.US, "%s  d%d  %s", e.lastScore.isEmpty() ? "?" : e.lastScore,
+        else
+            speed = String.format(Locale.US, "%d N/s", nps);
+        String sw = e.lastScoreWhite();
+        return String.format(Locale.US, "%s  d%d  %s", sw.isEmpty() ? "?" : sw,
                              e.lastDepth, speed);
     }
 
@@ -174,10 +182,6 @@ public final class MatchRunner implements Runnable {
                 book = MatchBook.open(cfg.bookFile);
                 if (book == null)
                     addLog("Не удалось открыть книгу, играем без неё: " + cfg.bookFile);
-                else
-                    addLog("Книга: " + new File(cfg.bookFile).getName()
-                           + (cfg.bookA ? "  [A]" : "") + (cfg.bookB ? "  [B]" : "")
-                           + "  до хода " + cfg.bookMaxMoves);
             }
 
             List<String[]> lines = new ArrayList<>();
@@ -294,6 +298,7 @@ public final class MatchRunner implements Runnable {
             whiteMs = blackMs = cfg.baseMs;
             whiteRunning = blackRunning = false;
             movesText = "";
+            openingName = "";
             status = "Партия " + (g + 1) + " из " + cfg.games;
             stamp = SystemClock.elapsedRealtime();
             version++;
@@ -314,6 +319,7 @@ public final class MatchRunner implements Runnable {
             publishPos(pos, m, null, 0, 0);
         }
         updateMoves(san);
+        updateOpening(uci);
 
         long wClock = cfg.baseMs, bClock = cfg.baseMs;
         String result = null;        // "1-0", "0-1", "1/2-1/2"
@@ -391,6 +397,7 @@ public final class MatchRunner implements Runnable {
             }
             if (!fromBook) {
                 active = mover;
+                mover.searchWhite = whiteToMove;
                 long t0 = System.nanoTime();
                 best = mover.search(posCmd.toString(), goCmd, myClock + 5000);
                 elapsed = (System.nanoTime() - t0) / 1000000L;
@@ -440,7 +447,8 @@ public final class MatchRunner implements Runnable {
             if (fromBook) {
                 comments.add("book");
             } else {
-                String sc = mover.lastScore.isEmpty() ? "?" : mover.lastScore;
+                String sw = mover.lastScoreWhite();
+                String sc = sw.isEmpty() ? "?" : sw;
                 comments.add(String.format(Locale.US, "%s/%d %.2fs", sc, mover.lastDepth, elapsed / 1000.0));
             }
             san.add(sanOf(pos, m, legal));
@@ -450,6 +458,7 @@ public final class MatchRunner implements Runnable {
             hashes.add(pos.zobristHash());
             publishPos(pos, m, moverIsWhite ? "w" : "b", wClock, bClock);
             updateMoves(san);
+            updateOpening(uci);
         }
 
         // Game finished: record.
@@ -541,6 +550,33 @@ public final class MatchRunner implements Runnable {
         version++;
     }
 
+    /** Opening name (ECO database of DroidFish) for the moves played so far. */
+    private void updateOpening(List<String> uci) {
+        if (uci.size() > 40)
+            return;
+        String name = "";
+        try {
+            GameTree gt = new GameTree(null);
+            for (String u : uci) {
+                int idx = gt.addMove(u, "", 0, "", "");
+                if (idx < 0)
+                    break;
+                gt.goForward(idx);
+            }
+            EcoDb.Result r = gt.getGameECO();
+            if (!r.eco.isEmpty())
+                name = r.getName();
+        } catch (Throwable ignore) {
+            // opening name is optional
+        }
+        synchronized (this) {
+            if (!name.equals(openingName)) {
+                openingName = name;
+                version++;
+            }
+        }
+    }
+
     private synchronized void setStatus(String s) {
         status = s;
         version++;
@@ -603,6 +639,16 @@ public final class MatchRunner implements Runnable {
             sb.append("[White \"").append(wName).append("\"]\n");
             sb.append("[Black \"").append(bName).append("\"]\n");
             sb.append("[Result \"").append(result).append("\"]\n");
+            String on;
+            synchronized (this) {
+                on = openingName;
+            }
+            if (!on.isEmpty()) {
+                int c = on.indexOf(':');
+                if (c > 0)
+                    sb.append("[ECO \"").append(on.substring(0, c)).append("\"]\n");
+                sb.append("[Opening \"").append((c > 0 ? on.substring(c + 1).trim() : on).replace('"', '\'')).append("\"]\n");
+            }
             sb.append(String.format(Locale.US, "[TimeControl \"%s+%s\"]\n",
                                     trimNum(cfg.baseMs / 1000.0), trimNum(cfg.incMs / 1000.0)));
             sb.append("[Termination \"").append(term.replace('"', '\'')).append("\"]\n\n");

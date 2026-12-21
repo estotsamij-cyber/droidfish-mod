@@ -204,18 +204,18 @@ public class MatchActivity extends Activity {
         settingsPanel.addView(btnBook);
         LinearLayout rk = row();
         cbBookA = new CheckBox(this);
-        cbBookA.setText("A играет по книге");
+        cbBookA.setText("A: по книге");
         cbBookA.setTextColor(FG);
         cbBookA.setChecked(prefs.getBoolean("bookA", false));
         cbBookB = new CheckBox(this);
-        cbBookB.setText("B играет по книге");
+        cbBookB.setText("B: по книге");
         cbBookB.setTextColor(FG);
         cbBookB.setChecked(prefs.getBoolean("bookB", false));
         addCell(rk, cbBookA);
         addCell(rk, cbBookB);
         settingsPanel.addView(rk);
         etBookMoves = field("12", prefs.getString("bookN", "12"), false);
-        settingsPanel.addView(labeled("книга действует до хода №", etBookMoves));
+        settingsPanel.addView(labeled("книга до хода №", etBookMoves));
 
         cbOpenings = new CheckBox(this);
         cbOpenings.setText("Разные дебюты (каждый дебют играется дважды, цвета меняются)");
@@ -587,7 +587,9 @@ public class MatchActivity extends Activity {
                 board.setSelection(s.lastMove.to);
             else
                 board.setSelection(-1);
-            tvStatus.setText(s.status + (s.gameNo > 0 && !s.finished
+            tvStatus.setText(s.status + (s.gameNo > 0 && !s.opening.isEmpty() && !s.finished
+                    ? "\nДебют: " + s.opening : "")
+                    + (s.gameNo > 0 && !s.finished
                     ? String.format(Locale.US, "\nСчёт: %.1f : %.1f  (+%d =%d -%d)",
                             s.wins + s.draws * 0.5, s.losses + s.draws * 0.5, s.wins, s.draws, s.losses)
                     : ""));

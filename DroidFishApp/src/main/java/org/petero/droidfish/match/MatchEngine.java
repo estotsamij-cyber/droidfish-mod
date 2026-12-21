@@ -47,6 +47,21 @@ public final class MatchEngine {
     // Last search info, for display.
     public volatile int lastDepth = 0;
     public volatile String lastScore = "";
+    /** True if the last search was played by White (score in lastScore is from that side). */
+    public volatile boolean searchWhite = true;
+
+    /** Last score from White's point of view (+ = White better). */
+    public String lastScoreWhite() {
+        String sc = lastScore;
+        if (sc.isEmpty() || searchWhite)
+            return sc;
+        char c = sc.charAt(0);
+        if (c == '+')
+            return "-" + sc.substring(1);
+        if (c == '-')
+            return "+" + sc.substring(1);
+        return sc;
+    }
     public volatile long lastNps = 0;
     public volatile long lastNodes = 0;
 
