@@ -370,6 +370,12 @@ public final class MatchRunner implements Runnable {
 
             String moverName = whiteToMove ? wName : bName;
             boolean moverIsWhite = whiteToMove;
+            if (best == null || MatchEngine.DEAD.equals(best)) {
+                String et = mover.errorTail();
+                addLog("[" + (whiteToMove ? wName : bName) + "] "
+                       + (best == null ? "нет ответа" : "процесс завершился")
+                       + (et.isEmpty() ? "" : ":\n" + et));
+            }
             if (best == null) {
                 mover.stopAndDrain();
                 result = moverIsWhite ? "0-1" : "1-0";

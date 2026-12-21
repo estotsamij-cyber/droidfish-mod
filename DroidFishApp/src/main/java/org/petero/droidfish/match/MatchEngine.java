@@ -47,6 +47,24 @@ public final class MatchEngine {
     public volatile long lastNps = 0;
     public volatile long lastNodes = 0;
 
+    private final StringBuilder tail = new StringBuilder();
+
+    private void addTail(String t) {
+        synchronized (tail) {
+            tail.append(t).append('\n');
+            if (tail.length() > 1500)
+                tail.delete(0, tail.length() - 1500);
+        }
+    }
+
+    /** Last error output / info strings from the engine, for diagnostics. */
+    public String errorTail() {
+        synchronized (tail) {
+            String t = tail.toString().trim();
+            return t.length() > 400 ? t.substring(t.length() - 400) : t;
+        }
+    }
+
     private File internalEvalFile = null;
     private File internalEvalFileSmall = null;
 
@@ -101,9 +119,11 @@ public final class MatchEngine {
             outThread.setDaemon(true);
             outThread.start();
             Thread errThread = new Thread(() -> {
-                byte[] buf = new byte[1024];
-                try {
-                    while (p.getErrorStream().read(buf) >= 0) { /* ignore */ }
+                try (BufferedReader er = new BufferedReader(
+                        new InputStreamReader(p.getErrorStream()), 4096)) {
+                    String s;
+                    while ((s = er.readLine()) != null)
+                        addTail("stderr: " + s);
                 } catch (IOException ignore) {
                 }
             });
@@ -283,7 +303,9 @@ public final class MatchEngine {
                 return null;
             if (s.equals(EOF))
                 return DEAD;
-            if (s.startsWith("info "))
+            if (s.startsWith("info string"))
+                addTail(s);
+            else if (s.startsWith("info "))
                 parseInfo(s);
             else if (s.startsWith("bestmove")) {
                 String[] t = s.split("\\s+");
