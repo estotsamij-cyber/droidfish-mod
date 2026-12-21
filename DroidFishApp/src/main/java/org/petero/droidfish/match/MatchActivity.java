@@ -308,7 +308,7 @@ public class MatchActivity extends Activity {
                 if (n.startsWith("."))
                     continue;
                 if (f.isDirectory()) {
-                    if (sub.isEmpty() && (n.equals("logs") || n.equals("oex")))
+                    if (sub.isEmpty() && n.equals("logs"))
                         continue;
                     dirs.add(f);
                 } else {
